@@ -115,12 +115,14 @@ export default function ShoppingList({
   const [extras, setExtras] = useState<Extra[]>([]);
 
   const [loading, setLoading] = useState(true);
+  const [clearingBought, setClearingBought] = useState(false);
   const [onlyMarked, setOnlyMarked] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [extraDraft, setExtraDraft] = useState("");
   const [toast, setToast] = useState<string | null>(null);
 
   const requestId = useRef(0);
+  const pendingCheckWrites = useRef(new Set<Promise<void>>());
 
   const notify = useCallback((text: string) => setToast(text), []);
 
@@ -139,6 +141,7 @@ export default function ShoppingList({
   }, []);
 
   function goToWeek(monday: string) {
+    if (clearingBought) return;
     setWeekStart(monday);
     setExpanded(null);
     const params = new URLSearchParams(window.location.search);
@@ -456,10 +459,11 @@ export default function ShoppingList({
   }, [meals, recipe, overrides, ingredients, statusById, onlyMarked]);
 
   const totals = useMemo(() => {
-    const done =
-      derived.toBuy.filter((i) => statusById.get(i.ingredient.id) === "bought")
-        .length + extras.filter((e) => e.checked).length;
-    return { done, total: derived.toBuy.length + extras.length };
+    const bought = derived.toBuy
+      .filter((i) => statusById.get(i.ingredient.id) === "bought")
+      .map((i) => i.ingredient.id);
+    const done = bought.length + extras.filter((e) => e.checked).length;
+    return { bought, done, total: derived.toBuy.length + extras.length };
   }, [derived.toBuy, extras, statusById]);
 
   /* ── Mutations (optimistic, resync on error) ─────────────────────────── */
@@ -468,11 +472,12 @@ export default function ShoppingList({
     const { error } = await promise;
     if (error) {
       notify(`No se pudo guardar: ${errorMessage(error)}`);
-      void load(true);
+      void loadRef.current(true);
     }
   }
 
   function setStatus(ingredientId: string, status: Status | null) {
+    if (clearingBought) return;
     setChecks((cur) => {
       const rest = cur.filter((c) => c.ingredient_id !== ingredientId);
       return status ? [...rest, { ingredient_id: ingredientId, status }] : rest;
@@ -480,7 +485,7 @@ export default function ShoppingList({
 
     if (!menuId) return;
 
-    void sync(
+    const write = sync(
       status
         ? supabase
             .from("shopping_checks")
@@ -494,6 +499,33 @@ export default function ShoppingList({
             .eq("menu_id", menuId)
             .eq("ingredient_id", ingredientId)
     );
+    pendingCheckWrites.current.add(write);
+    void write.then(
+      () => pendingCheckWrites.current.delete(write),
+      () => pendingCheckWrites.current.delete(write),
+    );
+  }
+
+  async function clearBought() {
+    if (clearingBought || !menuId || totals.bought.length === 0) return;
+    setClearingBought(true);
+
+    try {
+      await Promise.allSettled(pendingCheckWrites.current);
+      const { error } = await supabase
+        .from("shopping_checks")
+        .update({ status: "have" })
+        .eq("menu_id", menuId)
+        .eq("status", "bought")
+        .in("ingredient_id", totals.bought);
+      if (error) throw error;
+      setExpanded(null);
+      await loadRef.current(true);
+    } catch (error) {
+      notify(`No se pudieron quitar los marcados: ${errorMessage(error)}`);
+    } finally {
+      setClearingBought(false);
+    }
   }
 
   function patchIngredient(
@@ -505,6 +537,7 @@ export default function ShoppingList({
   }
 
   function toggleBought(item: Item) {
+    if (clearingBought) return;
     const { ingredient } = item;
     const bought = statusById.get(ingredient.id) === "bought";
 
@@ -524,6 +557,7 @@ export default function ShoppingList({
   }
 
   function removeStaple(item: Item) {
+    if (clearingBought) return;
     patchIngredient(item.ingredient.id, { is_staple: false, in_stock: false });
     if (statusById.get(item.ingredient.id) === "have") {
       setStatus(item.ingredient.id, null);
@@ -532,6 +566,7 @@ export default function ShoppingList({
   }
 
   function needIt(item: Item) {
+    if (clearingBought) return;
     if (item.ingredient.is_staple) {
       patchIngredient(item.ingredient.id, { in_stock: false });
     }
@@ -664,6 +699,11 @@ export default function ShoppingList({
   async function shareList() {
     const lines = [`🛒 Compra ${formatWeekRange(weekStart)}`];
 
+    const pendingExtras = extras.filter((e) => !e.checked);
+    if (pendingExtras.length > 0) {
+      lines.push("", "*Otros artículos*", ...pendingExtras.map((e) => `- ${e.name}`));
+    }
+
     for (const { category, list } of derived.groups) {
       const pending = list.filter(
         (i) => statusById.get(i.ingredient.id) !== "bought"
@@ -675,11 +715,6 @@ export default function ShoppingList({
         const qty = formatQuantities(item.quantities);
         lines.push(`- ${item.ingredient.name}${qty ? ` (${qty})` : ""}`);
       }
-    }
-
-    const pendingExtras = extras.filter((e) => !e.checked);
-    if (pendingExtras.length > 0) {
-      lines.push("", "*Otros*", ...pendingExtras.map((e) => `- ${e.name}`));
     }
 
     const text = lines.join("\n");
@@ -709,7 +744,7 @@ export default function ShoppingList({
           <button
             type="button"
             onClick={() => goToWeek(dateToKey(addDays(keyToDate(weekStart), -7)))}
-            disabled={loading}
+            disabled={loading || clearingBought}
             aria-label="Semana anterior"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-2xl text-stone-700 active:scale-95 disabled:opacity-40"
           >
@@ -725,7 +760,8 @@ export default function ShoppingList({
               <button
                 type="button"
                 onClick={() => goToWeek(dateToKey(getMonday(new Date())))}
-                className="text-xs font-medium text-[#293d30] underline underline-offset-2"
+                disabled={clearingBought}
+                className="text-xs font-medium text-[#293d30] underline underline-offset-2 disabled:opacity-40"
               >
                 Volver a esta semana
               </button>
@@ -735,7 +771,7 @@ export default function ShoppingList({
           <button
             type="button"
             onClick={() => goToWeek(dateToKey(addDays(keyToDate(weekStart), 7)))}
-            disabled={loading}
+            disabled={loading || clearingBought}
             aria-label="Semana siguiente"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-2xl text-stone-700 active:scale-95 disabled:opacity-40"
           >
@@ -857,59 +893,6 @@ export default function ShoppingList({
         </div>
       ) : (
         <>
-          {meals.length === 0 && (
-            <div className="rounded-2xl border border-dashed border-stone-300 p-8 text-center text-sm text-stone-500">
-              No hay platos planificados esta semana.
-              {onOpenMenu && (
-                <>
-                  {" "}
-                  <button
-                    type="button"
-                    onClick={onOpenMenu}
-                    className="font-semibold underline"
-                  >
-                    Ir al menú
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-
-          {derived.groups.map(({ category, list }) => (
-            <section key={category}>
-              <h2 className="mb-1.5 px-1 text-sm font-semibold text-stone-700">
-                {category}
-              </h2>
-              <ul className="divide-y divide-stone-100 overflow-hidden rounded-2xl border border-stone-200 bg-white">
-                {list.map((item) => (
-                  <ItemRow
-                    key={item.ingredient.id}
-                    item={item}
-                    variant="buy"
-                    done={statusById.get(item.ingredient.id) === "bought"}
-                    open={expanded === item.ingredient.id}
-                    onToggle={() => toggleBought(item)}
-                    onOpen={() =>
-                      setExpanded((cur) =>
-                        cur === item.ingredient.id ? null : item.ingredient.id
-                      )
-                    }
-                    onHave={() => haveThisWeek(item)}
-                    onMakeStaple={() => makeStaple(item)}
-                    onRemoveStaple={() => removeStaple(item)}
-                    onNeed={() => needIt(item)}
-                    onSwap={() => {
-                      setExpanded(null);
-                      setEditor({
-                        dishId: item.dishIds.length === 1 ? item.dishIds[0] : null,
-                      });
-                    }}
-                  />
-                ))}
-              </ul>
-            </section>
-          ))}
-
           {/* Extras */}
           <section>
             <div className="mb-1.5 flex items-center justify-between px-1">
@@ -980,6 +963,71 @@ export default function ShoppingList({
               </form>
             </div>
           </section>
+
+          {meals.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-stone-300 p-8 text-center text-sm text-stone-500">
+              No hay platos planificados esta semana.
+              {onOpenMenu && (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    onClick={onOpenMenu}
+                    className="font-semibold underline"
+                  >
+                    Ir al menú
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {totals.bought.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void clearBought()}
+              disabled={clearingBought}
+              aria-label="Quitar ingredientes marcados"
+              className="self-end rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+            >
+              {clearingBought ? "Quitando marcados…" : "Quitar marcados"}
+            </button>
+          )}
+
+          {derived.groups.map(({ category, list }) => (
+            <section key={category}>
+              <h2 className="mb-1.5 px-1 text-sm font-semibold text-stone-700">
+                {category}
+              </h2>
+              <ul className="divide-y divide-stone-100 overflow-hidden rounded-2xl border border-stone-200 bg-white">
+                {list.map((item) => (
+                  <ItemRow
+                    key={item.ingredient.id}
+                    item={item}
+                    variant="buy"
+                    done={statusById.get(item.ingredient.id) === "bought"}
+                    open={expanded === item.ingredient.id}
+                    onToggle={() => toggleBought(item)}
+                    onOpen={() =>
+                      setExpanded((cur) =>
+                        cur === item.ingredient.id ? null : item.ingredient.id
+                      )
+                    }
+                    onHave={() => haveThisWeek(item)}
+                    onMakeStaple={() => makeStaple(item)}
+                    onRemoveStaple={() => removeStaple(item)}
+                    onNeed={() => needIt(item)}
+                    onSwap={() => {
+                      setExpanded(null);
+                      setEditor({
+                        dishId: item.dishIds.length === 1 ? item.dishIds[0] : null,
+                      });
+                    }}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
 
           {/* Already at home */}
           {derived.home.length > 0 && (
