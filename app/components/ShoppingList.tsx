@@ -115,7 +115,8 @@ export default function ShoppingList({
   const [extras, setExtras] = useState<Extra[]>([]);
 
   const [loading, setLoading] = useState(true);
-  const [clearingBought, setClearingBought] = useState(false);
+  const [updatingBought, setUpdatingBought] = useState<"clear" | "undo" | null>(null);
+  const [removedBought, setRemovedBought] = useState<string[]>([]);
   const [onlyMarked, setOnlyMarked] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [extraDraft, setExtraDraft] = useState("");
@@ -132,6 +133,12 @@ export default function ShoppingList({
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  useEffect(() => {
+    if (removedBought.length === 0 || updatingBought) return;
+    const timer = window.setTimeout(() => setRemovedBought([]), 10000);
+    return () => window.clearTimeout(timer);
+  }, [removedBought, updatingBought]);
+
   /* ── Week from URL ───────────────────────────────────────────────────── */
 
   useEffect(() => {
@@ -141,7 +148,8 @@ export default function ShoppingList({
   }, []);
 
   function goToWeek(monday: string) {
-    if (clearingBought) return;
+    if (updatingBought) return;
+    setRemovedBought([]);
     setWeekStart(monday);
     setExpanded(null);
     const params = new URLSearchParams(window.location.search);
@@ -477,7 +485,7 @@ export default function ShoppingList({
   }
 
   function setStatus(ingredientId: string, status: Status | null) {
-    if (clearingBought) return;
+    if (updatingBought) return;
     setChecks((cur) => {
       const rest = cur.filter((c) => c.ingredient_id !== ingredientId);
       return status ? [...rest, { ingredient_id: ingredientId, status }] : rest;
@@ -506,25 +514,30 @@ export default function ShoppingList({
     );
   }
 
-  async function clearBought() {
-    if (clearingBought || !menuId || totals.bought.length === 0) return;
-    setClearingBought(true);
+  async function updateBought(action: "clear" | "undo") {
+    const clearing = action === "clear";
+    const ids = clearing ? totals.bought : removedBought;
+    if (updatingBought || !menuId || ids.length === 0) return;
+    setUpdatingBought(action);
 
     try {
       await Promise.allSettled(pendingCheckWrites.current);
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("shopping_checks")
-        .update({ status: "have" })
+        .update({ status: clearing ? "have" : "bought" })
         .eq("menu_id", menuId)
-        .eq("status", "bought")
-        .in("ingredient_id", totals.bought);
+        .eq("status", clearing ? "bought" : "have")
+        .in("ingredient_id", ids)
+        .select("ingredient_id");
       if (error) throw error;
+      setRemovedBought(clearing ? data.map((row) => row.ingredient_id as string) : []);
       setExpanded(null);
       await loadRef.current(true);
     } catch (error) {
-      notify(`No se pudieron quitar los marcados: ${errorMessage(error)}`);
+      const message = clearing ? "No se pudieron quitar los marcados" : "No se pudo deshacer";
+      notify(`${message}: ${errorMessage(error)}`);
     } finally {
-      setClearingBought(false);
+      setUpdatingBought(null);
     }
   }
 
@@ -537,7 +550,7 @@ export default function ShoppingList({
   }
 
   function toggleBought(item: Item) {
-    if (clearingBought) return;
+    if (updatingBought) return;
     const { ingredient } = item;
     const bought = statusById.get(ingredient.id) === "bought";
 
@@ -557,7 +570,7 @@ export default function ShoppingList({
   }
 
   function removeStaple(item: Item) {
-    if (clearingBought) return;
+    if (updatingBought) return;
     patchIngredient(item.ingredient.id, { is_staple: false, in_stock: false });
     if (statusById.get(item.ingredient.id) === "have") {
       setStatus(item.ingredient.id, null);
@@ -566,7 +579,7 @@ export default function ShoppingList({
   }
 
   function needIt(item: Item) {
-    if (clearingBought) return;
+    if (updatingBought) return;
     if (item.ingredient.is_staple) {
       patchIngredient(item.ingredient.id, { in_stock: false });
     }
@@ -744,7 +757,7 @@ export default function ShoppingList({
           <button
             type="button"
             onClick={() => goToWeek(dateToKey(addDays(keyToDate(weekStart), -7)))}
-            disabled={loading || clearingBought}
+            disabled={loading || !!updatingBought}
             aria-label="Semana anterior"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-2xl text-stone-700 active:scale-95 disabled:opacity-40"
           >
@@ -760,7 +773,7 @@ export default function ShoppingList({
               <button
                 type="button"
                 onClick={() => goToWeek(dateToKey(getMonday(new Date())))}
-                disabled={clearingBought}
+                disabled={!!updatingBought}
                 className="text-xs font-medium text-[#293d30] underline underline-offset-2 disabled:opacity-40"
               >
                 Volver a esta semana
@@ -771,7 +784,7 @@ export default function ShoppingList({
           <button
             type="button"
             onClick={() => goToWeek(dateToKey(addDays(keyToDate(weekStart), 7)))}
-            disabled={loading || clearingBought}
+            disabled={loading || !!updatingBought}
             aria-label="Semana siguiente"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-2xl text-stone-700 active:scale-95 disabled:opacity-40"
           >
@@ -985,13 +998,29 @@ export default function ShoppingList({
           {totals.bought.length > 0 && (
             <button
               type="button"
-              onClick={() => void clearBought()}
-              disabled={clearingBought}
+              onClick={() => void updateBought("clear")}
+              disabled={!!updatingBought}
               aria-label="Quitar ingredientes marcados"
               className="self-end rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50"
             >
-              {clearingBought ? "Quitando marcados…" : "Quitar marcados"}
+              {updatingBought === "clear" ? "Quitando marcados…" : "Quitar marcados"}
             </button>
+          )}
+
+          {removedBought.length > 0 && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm text-stone-700">
+              <p role="status">
+                {removedBought.length === 1 ? "1 ingrediente retirado" : `${removedBought.length} ingredientes retirados`}
+              </p>
+              <button
+                type="button"
+                onClick={() => void updateBought("undo")}
+                disabled={!!updatingBought}
+                className="rounded-lg px-2 py-1 font-semibold text-[#293d30] hover:bg-stone-50 disabled:opacity-50"
+              >
+                {updatingBought === "undo" ? "Deshaciendo…" : "Deshacer"}
+              </button>
+            </div>
           )}
 
           {derived.groups.map(({ category, list }) => (
