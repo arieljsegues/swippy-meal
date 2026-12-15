@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
+import { disablePush } from "@/lib/push";
 
 export default function LogoutButton() {
   const [open, setOpen] = useState(false);
@@ -37,6 +38,14 @@ export default function LogoutButton() {
   async function handleLogout() {
     setLoading(true);
     setMessage("");
+
+    try {
+      await disablePush();
+    } catch {
+      setMessage("No se pudieron desactivar los avisos de este dispositivo. Inténtalo de nuevo.");
+      setLoading(false);
+      return;
+    }
 
     const { error } = await supabase.auth.signOut();
 

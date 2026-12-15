@@ -10,10 +10,16 @@ import DishIngredients from "./components/DishIngredients";
 import IngredientsManager from "./components/IngredientsManager";
 import AddDish from "./components/AddDish";
 import LogoutButton from "./components/LogoutButton";
+import NotificationSettings from "./components/NotificationSettings";
 import Nav, { type Section } from "./components/Nav";
 
 export default function Home() {
-  const [section, setSectionState] = useState<Section>("menu");
+  const [section, setSectionState] = useState<Section>(() =>
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("section") === "shopping"
+      ? "shopping"
+      : "menu",
+  );
   // Sub-views of the shopping tab.
   const [subview, setSubview] = useState<"recipes" | "ingredients" | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -121,6 +127,7 @@ export default function Home() {
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-[#faf9f6]">
       <header className="relative z-20 flex shrink-0 items-center justify-end rounded-b-2xl bg-beige-600 px-3 py-1 shadow-sm">
+        <NotificationSettings />
         <LogoutButton />
       </header>
 
