@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Privacidad de la beta de Suipi Mil · Swippy Meal</title>
+  <title>Privacidad de la beta de Despensa digital · Swippy Meal</title>
   <style>
     :root { color-scheme: light; background: #faf9f6; color: #252720; font-family: system-ui, sans-serif; }
     main { max-width: 42rem; margin: 0 auto; padding: 2rem 1.25rem 3rem; line-height: 1.6; }
@@ -14,18 +14,18 @@
 </head>
 <body>
   <main>
-    <h1>Aviso de privacidad de la beta de Suipi Mil</h1>
+    <h1>Aviso de privacidad de la beta de Despensa digital</h1>
     <p>Este aviso se aplica a la prueba privada de la skill de Alexa de Swippy Meal.</p>
 
     <h2>Responsable y contacto</h2>
     <p>Ariel Jiménez Segués es el responsable del tratamiento. Para cualquier consulta sobre privacidad, escribe a <a href="mailto:arieljsegues@gmail.com">arieljsegues@gmail.com</a>.</p>
 
     <h2>Datos y finalidad</h2>
-    <p>Alexa procesa la voz y envía a la skill el texto que reconoce como nombre del producto y un identificador de la cuenta de Alexa. La skill utiliza el texto para repetir el producto que ha entendido. Swippy Meal no recibe el audio original, no guarda el nombre del producto en sus registros y no modifica la lista de la compra durante esta beta.</p>
-    <p>La skill convierte el identificador de cuenta en un código seudonimizado y lo guarda en un registro técnico. El tratamiento se basa en el interés legítimo de comprobar qué cuentas de prueba han usado la skill y diagnosticar incidencias de la beta. Puedes dejar de participar desactivando la skill.</p>
+    <p>Alexa procesa la voz y envía a la skill el texto que reconoce como nombre del producto y un identificador de la cuenta de Alexa. En modo de prueba, la skill repite el producto reconocido. En modo conectado, si la cuenta está autorizada, guarda el nombre del producto en la sección Otros artículos de la lista compartida del hogar en Supabase. Los miembros del hogar pueden consultar y eliminar el producto. Los dispositivos del hogar que hayan activado los avisos de artículos pueden recibir una notificación con su nombre. Swippy Meal no recibe el audio original ni registra deliberadamente el nombre del producto en los registros técnicos de Lambda.</p>
+    <p>La skill convierte el identificador de cuenta en un código seudonimizado y lo guarda en un registro técnico. El código se utiliza también para autorizar el acceso de la cuenta al hogar. En modo conectado se conserva el identificador de cada petición junto con ese código para evitar duplicados. El tratamiento se basa en el interés legítimo de prestar la función solicitada, proteger la lista compartida y diagnosticar incidencias. Puedes dejar de participar desactivando la skill y solicitar la retirada de la autorización por correo electrónico.</p>
 
     <h2>Alojamiento y conservación</h2>
-    <p>Amazon Web Services aloja la función y sus registros técnicos en su región de Irlanda. Los registros tienen un plazo de conservación de 30 días. Cuando sea necesario un tratamiento fuera del Espacio Económico Europeo, se aplican las garantías previstas en el acuerdo de tratamiento de datos de AWS, incluidas las cláusulas contractuales tipo cuando proceda. Puedes solicitar información sobre estas garantías por correo electrónico. Consulta el <a href="https://docs.aws.amazon.com/whitepapers/latest/navigating-gdpr-compliance/aws-data-processing-addendum-dpa.html">acuerdo de tratamiento de datos de AWS</a> y el <a href="https://www.amazon.es/gp/help/customer/display.html?nodeId=GX7NJQ4ZB8MHFRNJ">aviso de privacidad de Amazon</a> para el tratamiento que Amazon realiza a través de Alexa.</p>
+    <p>Amazon Web Services aloja la función y sus registros técnicos en su región de Irlanda. Los registros técnicos de AWS tienen una retención configurada de un mes. Los identificadores de peticiones en Supabase se eliminan mediante una tarea diaria cuando superan los 30 días. La autorización se conserva mientras sea necesaria para permitir el acceso y los productos permanecen en la lista hasta que se eliminan. La cola de notificaciones tiene una limpieza prevista de siete días. Supabase aloja los datos de la lista y de autorización; los servicios de notificaciones del dispositivo intervienen en la entrega de los avisos. Puedes solicitar información sobre el alojamiento y las garantías aplicables a estos proveedores por correo electrónico. Cuando sea necesario un tratamiento fuera del Espacio Económico Europeo, se aplican las garantías previstas en el acuerdo de tratamiento de datos de AWS, incluidas las cláusulas contractuales tipo cuando proceda. Puedes solicitar información sobre estas garantías por correo electrónico. Consulta el <a href="https://docs.aws.amazon.com/whitepapers/latest/navigating-gdpr-compliance/aws-data-processing-addendum-dpa.html">acuerdo de tratamiento de datos de AWS</a> y el <a href="https://www.amazon.es/gp/help/customer/display.html?nodeId=GX7NJQ4ZB8MHFRNJ">aviso de privacidad de Amazon</a> para el tratamiento que Amazon realiza a través de Alexa.</p>
 
     <h2>Tus derechos</h2>
     <p>Puedes solicitar acceso, rectificación, supresión, limitación del tratamiento, oposición y, cuando corresponda, portabilidad escribiendo al correo de contacto. También puedes presentar una reclamación ante la <a href="https://www.aepd.es/">Agencia Española de Protección de Datos</a>.</p>
