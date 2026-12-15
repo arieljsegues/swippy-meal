@@ -59,7 +59,7 @@ export default function NotificationSettings() {
     let subscription: PushSubscription | null;
     if (enable) {
       if (await Notification.requestPermission() !== "granted") {
-        throw new Error("Permite las notificaciones de sWIPPY MEAL en los ajustes del dispositivo.");
+        throw new Error("Permite las notificaciones de Swippy Meal en los ajustes del dispositivo.");
       }
       const manifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
       if (!manifest) throw new Error("No se encontró el manifiesto de la app.");

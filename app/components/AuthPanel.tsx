@@ -60,7 +60,7 @@ export default function AuthPanel() {
           </div>
 
           <p className="text-sm font-semibold tracking-tight">
-            swippy meal
+            Swippy Meal
           </p>
         </header>
 
